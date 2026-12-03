@@ -88,7 +88,7 @@ class StegoZKPApp:
 
         tk.Label(
             header,
-            text="Triple Blindaje: AnonCreds ZKP + X25519/HKDF + AES-256-GCM + PRNG-LSB",
+            text="Canal Alternativo Óptico (Reemplazo Seguro de QR) | AnonCreds ZKP + X25519/AES-256-GCM + PRNG-LSB",
             font=("Segoe UI", 11),
             fg=self.FG_MUTED,
             bg=self.BG_DARK,
@@ -109,7 +109,7 @@ class StegoZKPApp:
 
         tk.Button(
             btn_frame,
-            text="1. Cargar Imagen Cover",
+            text="1. Cargar Pase Visual (Cover)",
             bg="#334155",
             activebackground="#475569",
             command=self.on_load_cover,
@@ -151,7 +151,7 @@ class StegoZKPApp:
         left_card.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 10))
         tk.Label(
             left_card,
-            text="Imagen Portadora (Cover Original)",
+            text="Pase Visual Portador (Cover Original)",
             font=("Segoe UI", 11, "bold"),
             fg=self.FG_TEXT,
             bg=self.BG_CARD,
@@ -164,7 +164,7 @@ class StegoZKPApp:
         right_card.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(10, 0))
         tk.Label(
             right_card,
-            text="Imagen Estego (ZKP Cifrado e Incrustado)",
+            text="Credencial Visual Estego (ZKP Incrustada)",
             font=("Segoe UI", 11, "bold"),
             fg=self.ACCENT_BLUE,
             bg=self.BG_CARD,
@@ -239,6 +239,7 @@ class StegoZKPApp:
                 self.cover_path, self.stego_path, proof, self.k_enc, self.k_prng
             )
             self._load_stego_preview(self.stego_path)
+            self._log("[CANAL] Modo Contingencia Óptica activo (sustituye QR visible; canal primario: NFC PN532).")
             self._log(
                 "[EMBED] ZKP cifrado con AES-256-GCM e incrustado vía PRNG-LSB -> "
                 f"{self.stego_path}"

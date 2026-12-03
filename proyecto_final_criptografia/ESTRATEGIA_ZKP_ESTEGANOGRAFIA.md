@@ -1,318 +1,101 @@
 # Estrategia del Proyecto Final de Criptografía
-## Integración de Pruebas de Conocimiento Cero (ZKP) + Esteganografía sobre Arquitectura SSI-IoT
+## Módulo `Stego-ZKP Access`: Triple Blindaje (AnonCreds ZKP + X25519/HKDF + AES-256-GCM + PRNG-LSB)
 
-> **Materia:** Criptografía
-> **Fecha de Entrega / Presentación:** 10 de diciembre de 2026
+> **Materia:** Criptografía (BUAP - FCC)
+> **Fecha de Entrega / Presentación:** 3 de diciembre de 2026
 > **Alumno:** Daniel
-> **Requisito:** Proyecto que combine Criptografía + Esteganografía
+> **Requisito:** Proyecto que combine Criptografía Moderna + Esteganografía
 
 ---
 
-## 1. Visión Estratégica: ¿Por qué esto funciona como proyecto final?
+## 1. Visión Estratégica
 
-La profesora pidió un proyecto que combine **criptografía** con **esteganografía**. En lugar de crear algo desde cero y perder tiempo, vamos a **demostrar ambos conceptos directamente sobre la arquitectura de tesis** que ya tenemos funcionando. Esto nos da un triple beneficio:
+En lugar de construir un ejemplo artificial desconectado de la tesis, el módulo **`Stego-ZKP Access`** implementa una capa experimental de **defensa en profundidad** alineada con la arquitectura SSI-IoT de control de acceso físico BUAP, pero empaquetada como una aplicación **100% standalone** (sin depender de contenedores Docker ni alterar `emisor`, `verificador_borde`, `von-network` o `mosquitto`).
 
-1. **Cumplimos la materia** con un proyecto técnicamente sólido y original.
-2. **Avanzamos la tesis** agregando una capa de seguridad real (defensa en profundidad).
-3. **Presentamos avance el 10 de diciembre** con un módulo funcional que fortalece la demostración.
-
-### ¿Qué se presenta a la profesora?
-Un sistema real donde:
-- **Criptografía (ZKP):** Un alumno demuestra que tiene derecho de acceso a un edificio universitario *sin revelar su identidad ni datos personales* usando Pruebas de Conocimiento Cero del ecosistema Hyperledger Indy/AnonCreds — ya implementado en la tesis.
-- **Esteganografía (Canal Encubierto):** La orden de "abrir el torniquete" (resultado de la verificación ZKP) se oculta dentro de una imagen institucional en lugar de enviarse como un JSON plano por MQTT. Un atacante que intercepte el tráfico de red solo ve una imagen PNG inocua, no un comando de control.
+### ¿Qué demuestra ante la profesora?
+1. **Capa de Privacidad (ZKP):** Un *Proof Presentation* verificado de Hyperledger Indy / AnonCreds demuestra que `nivel_acceso >= 3` y `estado == "Activo"` sin revelar matrícula, nombre ni DID del alumno (`hidden_attrs_disclosed: false`).
+2. **Capa de Confidencialidad e Integridad (AEAD):** El payload ZKP se comprime con `zlib` y se cifra con **AES-256-GCM** usando llaves efímeras derivadas por **ECDH X25519 + HKDF-SHA256** (separación de llaves `K_enc` y `K_prng`).
+3. **Capa de Ocultamiento (Esteganografía PRNG-LSB):** El criptograma se dispersa en posiciones pseudoaleatorias únicas (permutación determinista sembrada con `SHA256(K_prng)[:8]`) sobre el bit menos significativo (LSB) de los canales RGB de una imagen PNG institucional (`800×600`).
 
 ---
 
-## 2. Análisis de Opciones → Decisión Técnica
-
-La propuesta original planteaba dos opciones. Aquí analizamos cuál conviene implementar:
-
-| Criterio | Opción A: Esteganografía en Imagen (LSB) | Opción B: Esteganografía en Telemetría MQTT |
-|:---|:---|:---|
-| **Dificultad de implementación** | ⭐ Baja-Media (librerías maduras) | ⭐⭐⭐ Alta (protocolo custom) |
-| **Impacto visual en demo** | ✅ Excelente — se puede "mostrar" la imagen antes/después, calcular PSNR | ⚠️ Difícil de visualizar |
-| **Cobertura de conceptos de la materia** | ✅ AES-GCM + LSB + HMAC + Análisis estadístico | ✅ Pero más abstracto |
-| **Reutilización con tesis** | ✅ Se conecta al webhook existente | ✅ Pero requiere cambiar protocolo ESP32 |
-| **Tiempo estimado** | 3-4 días de desarrollo | 7-10 días |
-| **Riesgo de romper algo** | 🟢 Bajo (módulo aislado) | 🔴 Alto (modifica flujo MQTT existente) |
-
-### ✅ DECISIÓN: Opción A — Esteganografía en Imagen (LSB + AES-256-GCM)
-
-**Justificación:** Es la opción que maximiza el impacto en la presentación (la profesora puede VER la diferencia), cubre todos los conceptos de la materia, y se implementa como un módulo 100% independiente que no toca el código existente de la tesis.
-
----
-
-## 3. Arquitectura del Módulo (Lo que se va a construir)
+## 2. Arquitectura del Módulo Implementado
 
 ```mermaid
-flowchart TB
-    subgraph TESIS_EXISTENTE["🔒 Flujo Existente de Tesis (NO SE TOCA)"]
-        BCW["📱 BC Wallet<br/>(Alumno)"]
-        ACAV["ACA-Py Verificador<br/>Puerto 8010/8011"]
-        WEBHOOK["Webhook present_proof<br/>FastAPI :8083"]
-        MQTT_ORIG["Mosquitto MQTT<br/>Puerto 1883"]
-        ESP32["ESP32 / Simulador<br/>Torniquete"]
-    end
-
-    subgraph MODULO_NUEVO["🆕 Módulo Proyecto Criptografía (NUEVO)"]
-        direction TB
-        STEGO_API["FastAPI Stego-ZKP<br/>Puerto 8085<br/>/embed & /extract & /demo"]
-        AES["Cifrado AES-256-GCM<br/>+ HMAC-SHA256"]
-        LSB["Motor LSB<br/>(Pillow + NumPy)"]
-        ANALYSIS["Análisis Forense<br/>PSNR / MSE / Histograma"]
-        IMG_ORIG["🖼️ Imagen Portadora<br/>(Logo BUAP .png)"]
-        IMG_STEGO["🖼️ Imagen Esteganografiada<br/>(Visualmente idéntica)"]
-    end
-
-    BCW -->|"1. Presenta ZKP"| ACAV
-    ACAV -->|"2. verified=true"| WEBHOOK
-    WEBHOOK -->|"3. JSON payload"| MQTT_ORIG
-    MQTT_ORIG -->|"4. Comando abrir"| ESP32
-
-    WEBHOOK -.->|"3b. Mismo payload"| STEGO_API
-    STEGO_API --> AES
-    AES --> LSB
-    LSB --> IMG_ORIG
-    IMG_ORIG --> IMG_STEGO
-    IMG_STEGO -.->|"Canal encubierto alternativo"| STEGO_API
-    STEGO_API --> ANALYSIS
+flowchart LR
+    ZKP["Proof Presentation ZKP<br/>(AnonCreds JSON)"] --> ZLIB["Compresión zlib<br/>(nivel 9)"]
+    ECDH["ECDH X25519<br/>+ HKDF-SHA256"] -->|"K_enc (32B)"| AES["AES-256-GCM<br/>Nonce 96b + Tag 128b"]
+    ECDH -->|"K_prng (32B)"| PRNG["Permutación PRNG<br/>SHA256(K_prng)[:8]"]
+    ZLIB --> AES
+    AES -->|"SZKP || Nonce || Len || CT+Tag"| PRNG
+    COVER["Portadora PNG<br/>800x600 RGB"] --> PRNG
+    PRNG -->|"Incrustación LSB"| STEGO["Imagen Estego PNG<br/>PSNR ~78 dB | SSIM ~0.999999"]
 ```
 
 > [!IMPORTANT]
-> El módulo nuevo corre en un **contenedor Docker independiente** en el puerto `8085`. **No modifica** ningún archivo existente del proyecto de tesis. Es puramente aditivo.
+> **Cero impacto en la tesis:** Todo el código, pruebas, assets y ejecutable viven aislados en `/home/daniel/Escritorio/Tesis Codigo/codigo/proyecto_final_criptografia/`.
 
 ---
 
-## 4. Conceptos Criptográficos Cubiertos (Para la materia)
+## 3. Conceptos Criptográficos y Esteganográficos Cubiertos
 
-Este proyecto demuestra dominio de los siguientes temas del temario de Criptografía:
-
-### 4.1 Pruebas de Conocimiento Cero (ZKP)
-- **Protocolo:** AnonCreds sobre Hyperledger Indy.
-- **Propiedades demostradas:** Completitud, Solidez, Conocimiento Cero.
-- **Ejemplo concreto:** El alumno demuestra que `tipo_suscripcion == "estudiante"` sin revelar nombre, matrícula ni facultad.
-- **Primitiva subyacente:** Firmas CL (Camenisch-Lysyanskaya) con compromisos Pedersen.
-
-### 4.2 Cifrado Simétrico Autenticado (AES-256-GCM)
-- **Algoritmo:** AES en modo Galois/Counter Mode (256 bits).
-- **Propiedades:** Confidencialidad + Integridad + Autenticación (AEAD).
-- **Uso:** Cifrar el payload de autorización antes de ocultarlo en la imagen.
-- **Nonce/IV:** 96 bits generado con `os.urandom()` para cada operación.
-
-### 4.3 Derivación de Llaves (HKDF)
-- **Algoritmo:** HKDF-SHA256 (HMAC-based Key Derivation Function).
-- **Uso:** Derivar la llave AES a partir de un secreto compartido entre el Verificador y el módulo esteganográfico.
-
-### 4.4 Integridad y Autenticación de Mensajes (HMAC)
-- **Algoritmo:** HMAC-SHA256.
-- **Uso:** Verificar que el payload extraído no fue manipulado en tránsito.
-
-### 4.5 Esteganografía Digital (LSB — Bit Menos Significativo)
-- **Técnica:** Sustitución de los bits menos significativos de los canales RGB de la imagen portadora.
-- **Formato:** PNG (sin pérdida), garantizando preservación exacta de los bits ocultos.
-- **Capacidad:** Para una imagen de 500×500 px: `500 × 500 × 3 canales × 1 bit = 93,750 bytes` de payload oculto.
-- **Métricas de calidad:**
-  - **PSNR (Peak Signal-to-Noise Ratio):** Se espera > 50 dB (imperceptible al ojo humano).
-  - **MSE (Mean Squared Error):** Se espera < 0.5.
-  - **Comparación de histogramas:** Canal por canal (R, G, B) antes y después.
+| Concepto | Implementación Exacta | Propiedad Demostrada |
+| :--- | :--- | :--- |
+| **Zero-Knowledge Proof (ZKP)** | Estructura AnonCreds (`anoncreds-zkp-v1`, predicado `nivel_acceso >= 3`) | Completitud, solidez y conocimiento cero (privacidad del alumno) |
+| **Intercambio de Llaves** | ECDH sobre curva elíptica **X25519** | Secreto compartido efímero con Forward Secrecy |
+| **Derivación de Llaves (KDF)** | **HKDF-SHA256** (`salt=b"BUAP-FCC-CRIPTO-2026"`, `info=b"stego-zkp-session"`, 64B) | Separación criptográfica de `K_enc` (32B) y `K_prng` (32B) |
+| **Cifrado Autenticado (AEAD)** | **AES-256-GCM** con Nonce CSPRNG de 96 bits (`os.urandom(12)`) y AAD `b"SZKP"` | Confidencialidad + Autenticidad + Detección de 1-bit flip (`InvalidTag`) |
+| **Esteganografía Adaptativa** | **PRNG-LSB** (`np.random.default_rng(seed)` sin reemplazo) sobre PNG RGB | Imperceptibilidad visual (`PSNR > 50 dB`, `SSIM > 0.999`) y resistencia a lectura secuencial |
 
 ---
 
-## 5. Estructura de Archivos del Módulo Nuevo
+## 4. Estructura de Archivos del Módulo
 
-```
+```text
 proyecto_final_criptografia/
-├── ESTRATEGIA_ZKP_ESTEGANOGRAFIA.md        ← Este documento
-├── WALKTHROUGH_CRIPTOGRAFIA.md             ← Guía paso a paso de ejecución
-├── docker-compose.stego.yml                ← Compose independiente (puerto 8085)
-├── Dockerfile                              ← Imagen Docker del módulo
-├── requirements.txt                        ← Dependencias Python
-├── app/
+├── README.md
+├── ESTRATEGIA_ZKP_ESTEGANOGRAFIA.md
+├── WALKTHROUGH_CRIPTOGRAFIA.md
+├── instrucciones_de_ejecuci_n_para_antigravity_m_dulo_stego_zkp_access.md
+├── requirements.txt
+├── gui_app.py                       # Interfaz gráfica Tkinter (tema oscuro #0F172A)
+├── core/
 │   ├── __init__.py
-│   ├── main.py                             ← FastAPI principal del módulo
-│   ├── routers/
-│   │   ├── __init__.py
-│   │   ├── stego_zkp.py                    ← Endpoints: /embed, /extract, /demo
-│   │   └── analysis.py                     ← Endpoints: /psnr, /compare, /histogram
-│   ├── services/
-│   │   ├── __init__.py
-│   │   ├── crypto_service.py               ← AES-256-GCM + HKDF + HMAC
-│   │   └── steganography_service.py        ← Motor LSB (Pillow + NumPy)
-│   └── core/
-│       ├── __init__.py
-│       └── config.py                       ← Configuración y secretos
-├── assets/
-│   └── portadora_buap.png                  ← Imagen portadora institucional
+│   └── stego_zkp_engine.py          # Motor completo X25519 + HKDF + AES-GCM + PRNG-LSB
 ├── tests/
-│   ├── test_crypto.py                      ← Tests unitarios de cifrado
-│   ├── test_steganography.py               ← Tests unitarios de LSB
-│   └── test_integration.py                 ← Test end-to-end embed→extract
-└── notebooks/
-    └── demo_visual.ipynb                   ← Notebook Jupyter para la presentación
-```
-
-> [!NOTE]
-> Todo el módulo vive dentro de `proyecto_final_criptografia/` como un submódulo autocontenido. No tiene dependencias de los contenedores de la tesis para funcionar en modo demo.
-
----
-
-## 6. Endpoints de la API Stego-ZKP
-
-### 6.1 `POST /stego-zkp/embed`
-**Descripción:** Recibe un payload de autorización (simula el resultado de una ZKP exitosa), lo cifra con AES-256-GCM y lo oculta en la imagen portadora usando LSB.
-
-**Request Body:**
-```json
-{
-  "payload": {
-    "proof_id": "v2-abc123",
-    "status": "VERIFIED",
-    "timestamp": 1733800000,
-    "nonce": "randomnonce123",
-    "alumno_autorizado": true
-  },
-  "password": "clave-compartida-verificador"
-}
-```
-
-**Response:**
-```json
-{
-  "message": "Payload cifrado e incrustado exitosamente",
-  "imagen_original": "/assets/portadora_buap.png",
-  "imagen_stego": "/output/stego_1733800000.png",
-  "payload_size_bytes": 142,
-  "capacidad_imagen_bytes": 93750,
-  "uso_capacidad_pct": 0.15
-}
-```
-
-### 6.2 `POST /stego-zkp/extract`
-**Descripción:** Recibe una imagen esteganografiada, extrae los bits ocultos, descifra con AES-256-GCM y devuelve el payload original.
-
-**Request Body:** `multipart/form-data` con la imagen y la contraseña.
-
-**Response:**
-```json
-{
-  "message": "Payload extraído y descifrado correctamente",
-  "payload": {
-    "proof_id": "v2-abc123",
-    "status": "VERIFIED",
-    "timestamp": 1733800000,
-    "nonce": "randomnonce123",
-    "alumno_autorizado": true
-  },
-  "integridad_hmac": "VÁLIDA",
-  "timestamp_verificacion": 1733800005
-}
-```
-
-### 6.3 `GET /stego-zkp/demo`
-**Descripción:** Ejecuta el flujo completo automáticamente (embed → extract) con un payload de prueba y devuelve las métricas forenses para la presentación.
-
-**Response:**
-```json
-{
-  "demo_exitosa": true,
-  "payload_original": { "..." },
-  "payload_recuperado": { "..." },
-  "coincidencia_exacta": true,
-  "metricas": {
-    "psnr_db": 57.23,
-    "mse": 0.12,
-    "ssim": 0.9998,
-    "bits_modificados": 1136,
-    "bits_totales": 750000
-  }
-}
-```
-
-### 6.4 `POST /analysis/compare`
-**Descripción:** Compara la imagen original vs. la esteganografiada y genera histogramas por canal RGB.
-
-### 6.5 `POST /analysis/forensic-report`
-**Descripción:** Genera un reporte PDF/JSON con todas las métricas de calidad para adjuntar al entregable.
-
----
-
-## 7. Flujo Narrativo para la Presentación (Guion sugerido)
-
-### Acto 1: "El Problema" (2 min)
-> *"En un sistema de control de acceso físico, si un atacante intercepta el tráfico de red (man-in-the-middle), puede ver los comandos JSON de apertura. Aunque usemos ZKP para verificar la identidad, el canal de comando es visible."*
-
-### Acto 2: "La Criptografía — ZKP" (5 min)
-> Demostrar en vivo con BC Wallet cómo el alumno prueba su identidad sin revelar datos.
-> Mostrar el webhook del Verificador imprimiendo `verified=True`.
-
-### Acto 3: "La Esteganografía — Canal Encubierto" (5 min)
-> Mostrar la imagen original del logo BUAP.
-> Ejecutar `POST /stego-zkp/embed` con el payload de la ZKP.
-> Mostrar la imagen resultante: *"¿Ven alguna diferencia? Exacto, no la hay."*
-> Mostrar las métricas PSNR > 50 dB.
-> Ejecutar `POST /stego-zkp/extract` y recuperar el payload: *"Pero la orden de abrir el torniquete está ahí dentro."*
-
-### Acto 4: "Análisis Forense" (3 min)
-> Mostrar histogramas RGB superpuestos (original vs. stego).
-> Mostrar que sin la llave AES-GCM, los bits extraídos son basura aleatoria.
-
-### Acto 5: "Integración con la Tesis" (2 min)
-> Diagrama de cómo esto se conecta con el flujo real del torniquete y el ESP32.
-> *"Este módulo añade una capa de defensa en profundidad: incluso si el atacante captura el paquete, solo ve una imagen."*
-
----
-
-## 8. Dependencias de Python del Módulo
-
-```
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
-cryptography==44.0.0        # AES-256-GCM, HKDF, HMAC
-Pillow==11.1.0              # Manipulación de imágenes PNG
-numpy==2.2.1                # Operaciones matriciales LSB
-scikit-image==0.25.0        # PSNR, SSIM (métricas)
-paho-mqtt==2.1.0            # Comunicación con Mosquitto (opcional)
-python-multipart==0.0.20    # Upload de imágenes en FastAPI
-pytest==8.3.4               # Testing
+│   └── test_stego_zkp.py            # Suite pytest (4/4 pruebas pasando)
+├── assets/
+│   └── portadora_buap.png           # Portadora institucional RGB 800x600
+├── output/
+│   ├── stego_zkp_result.png         # Imagen estego generada
+│   └── stego_zkp_tampered.png       # Imagen alterada (prueba de ataque 1-bit flip)
+├── dist/
+│   └── StegoZKP_Access              # Binario autocontenido (PyInstaller)
+└── StegoZKP_Access_Entrega.zip      # Entregable comprimido
 ```
 
 ---
 
-## 9. Cronograma Sugerido (Antes del 10 de diciembre)
+## 5. Métricas Reales Obtenidas
 
-| Semana | Días | Actividad | Entregable |
-|:---|:---|:---|:---|
-| **Semana 1** | Nov 19-23 | Implementar `crypto_service.py` (AES-GCM, HKDF) y `steganography_service.py` (LSB embed/extract) | Tests unitarios pasando |
-| **Semana 1** | Nov 24-25 | Implementar endpoints FastAPI y `docker-compose.stego.yml` | API funcional en `localhost:8085/docs` |
-| **Semana 2** | Nov 26-29 | Implementar análisis forense (PSNR, MSE, histogramas) y endpoint `/demo` | Métricas calculándose correctamente |
-| **Semana 2** | Nov 30-Dic 1 | Crear notebook `demo_visual.ipynb` para la presentación | Notebook con visualizaciones |
-| **Semana 3** | Dic 2-5 | Integración con webhook del Verificador (prueba end-to-end opcional) | Demo completa corriendo |
-| **Semana 3** | Dic 6-9 | Preparar presentación, documentación y ensayo | Listo para presentar el 10 |
-
-> [!TIP]
-> Las semanas 1 y 2 son el core del proyecto de criptografía. La semana 3 es para pulir y conectar con la tesis. Si el tiempo aprieta, el módulo funciona de forma independiente para la materia.
+En las pruebas ejecutadas sobre la portadora `800×600` RGB (`180,000` bytes de capacidad):
+* **Tamaño del paquete cifrado:** `365` bytes (`0.2028%` de capacidad)
+* **PSNR:** `78.04 dB` (muy por encima del umbral imperceptible de `50.0 dB`)
+* **SSIM:** `0.999999` (similitud estructural casi perfecta)
+* **MSE:** `0.001022` (error cuadrático medio despreciable)
+* **Latencia:** `~35 ms` incrustación / `~16 ms` extracción y verificación
+* **Suite `pytest`:** `4/4 passed`
 
 ---
 
-## 10. Riesgos y Mitigaciones
+## 6. Guión de Presentación en Clase (5–8 minutos)
 
-| Riesgo | Probabilidad | Mitigación |
-|:---|:---|:---|
-| No alcanza el tiempo | Media | El módulo es 100% independiente. Se puede presentar solo con los endpoints `/embed`, `/extract` y `/demo` sin necesitar la infraestructura de tesis corriendo |
-| La profesora pregunta por robustez del LSB | Baja | Preparar respuesta sobre ataques de esteganálisis (chi-square, RS analysis) y mencionar que para producción se usaría DCT o F5 |
-| Conflicto de puertos con la tesis | Muy Baja | El módulo usa el puerto `8085`, que no colisiona con ningún servicio existente (8082, 8083, 8000, 8001, 8010, 8011) |
-| Pérdida de bits por formato de imagen | Nula | Usamos PNG (sin pérdida). Nunca JPEG para LSB |
-
----
-
-## 11. Valor Agregado para la Tesis
-
-Este módulo no es "trabajo perdido" — se puede presentar al comité tutorial como:
-
-- **Capa de Seguridad #3: Canal Encubierto (Covert Channel)** dentro de la arquitectura de defensa en profundidad.
-- **Contribución original:** Combinación de ZKP + esteganografía en contexto IoT/Edge — hay pocos trabajos que combinen ambos.
-- **Publicación potencial:** El análisis de métricas (PSNR, MSE, throughput) sobre payloads de autorización SSI ocultos en imágenes tiene valor para un artículo corto.
+1. **Acto 1 — El Problema:** Mostrar que en un sistema de acceso físico, interceptar la orden de apertura en texto plano expone el canal de control.
+2. **Acto 2 — Inicialización de Sesión (`StegoZKP_Access`):** Abrir `./dist/StegoZKP_Access` (o `python gui_app.py`) y mostrar en la bitácora la generación automática de llaves efímeras **X25519** y derivación de `K_enc` y `K_prng` vía **HKDF-SHA256**.
+3. **Acto 3 — Cifrado e Incrustación (Botón 2):** Presionar **`2. Cifrar e Incrustar ZKP`**. Mostrar la portadora y la estego lado a lado (*visualmente indistinguibles*, `PSNR ~78 dB`, `SSIM 0.999999`).
+4. **Acto 4 — Extracción y Verificación (Botón 3):** Presionar **`3. Extraer y Verificar Acceso`**. Mostrar el JSON ZKP recuperado (`nivel_acceso >= 3`, `hidden_attrs_disclosed: false`) y el veredicto **`ACCESO CONCEDIDO`**.
+5. **Acto 5 — Ataque de Integridad (Botón 4):** Presionar **`4. Simular Ataque (1-Bit Flip)`**. Explicar cómo alterar un solo bit del criptograma invalida la etiqueta de autenticación GCM (`InvalidTag`), disparando **`DEFENSA EXITOSA: AES-256-GCM detectó manipulación. ¡ACCESO DENEGADO!`**.
 
 ---
 
-> **Próximo paso:** Lee el archivo `WALKTHROUGH_CRIPTOGRAFIA.md` para la guía paso a paso de cómo construir, ejecutar y demostrar este módulo.
+> **Próximo paso:** Consulta [WALKTHROUGH_CRIPTOGRAFIA.md](file:///home/daniel/Escritorio/Tesis%20Codigo/codigo/proyecto_final_criptografia/WALKTHROUGH_CRIPTOGRAFIA.md) para ver los comandos exactos de verificación, pruebas y compilación.

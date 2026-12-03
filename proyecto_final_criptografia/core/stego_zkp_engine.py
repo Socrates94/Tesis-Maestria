@@ -66,7 +66,7 @@ def ensure_cover_image(path: str = "assets/portadora_buap.png") -> str:
 
     draw.text((cx - 135, 70), "BUAP - FACULTAD DE CIENCIAS DE LA COMPUTACION", fill=(226, 232, 240))
     draw.text((cx - 95, cy - 12), "STEGO-ZKP ACCESS", fill=(197, 155, 39))
-    draw.text((cx - 115, cy + 12), "PORTADORA OFICIAL RGB", fill=(56, 189, 248))
+    draw.text((cx - 140, cy + 12), "PASE VISUAL DIGITAL - CANAL ALTERNATIVO SIN NFC", fill=(56, 189, 248))
     draw.text((cx - 140, height - 75), "X25519 + HKDF-SHA256 + AES-256-GCM + PRNG-LSB", fill=(148, 163, 184))
 
     img.save(path, format="PNG")
@@ -101,6 +101,8 @@ def build_sample_zkp_proof() -> dict:
         "proof_verified": True,
         "hidden_attrs_disclosed": False,
         "action": "GRANT_PHYSICAL_ACCESS",
+        "access_channel": "OPTICAL_STEGO_FALLBACK (NFC_ALTERNATIVE)",
+        "replaces": "PLAIN_QR_CODE",
         "issuer_did": "did:indy:buap:EmisorOficialFCC2026",
         "schema_id": "did:indy:buap:2:CredencialAccesoBUAP:1.0",
         "revealed_attrs": {

@@ -7,7 +7,7 @@
 ## ⚠️ REGLA DE SEGURIDAD CRÍTICA (CERO IMPACTO EN LA TESIS)
 
 1. **Aislamiento Total:** Todo el código, assets, outputs y binarios deben crearse **exclusivamente** dentro del directorio:
-   `/home/daniel/Escritorio/Tesis Codigo/Tesis-Maestria/proyecto_final_criptografia/`
+   `/home/daniel/Escritorio/Tesis Codigo/codigo/proyecto_final_criptografia/`
 2. **Prohibido modificar archivos existentes:** **NO** edites, borres ni reinicies ningún archivo, contenedor Docker, red (`ssi-network`), servicio FastAPI ni configuración existente del proyecto de tesis (`emisor`, `verificador_borde`, `von-network`, `mosquitto`, `esp32`, etc.).
 3. **Ejecución Standalone:** Este módulo debe funcionar de manera 100% autónoma (sin depender de contenedores levantados) y compilarse en un ejecutable independiente para la demostración en vivo.
 
@@ -24,7 +24,7 @@ Construir y empaquetar la aplicación **Stego-ZKP Access**, un sistema híbrido 
 
 ## 2. Estructura de Directorios a Crear
 
-Dentro de `/home/daniel/Escritorio/Tesis Codigo/Tesis-Maestria/proyecto_final_criptografia/`, crea la siguiente estructura:
+Dentro de `/home/daniel/Escritorio/Tesis Codigo/codigo/proyecto_final_criptografia/`, crea la siguiente estructura:
 
 ```text
 proyecto_final_criptografia/
@@ -97,7 +97,7 @@ Ejecuta los siguientes pasos en orden y reporta los resultados finales:
 1. **Crear estructura de carpetas y archivos** dentro de `proyecto_final_criptografia/`.
 2. **Verificar entorno Python e instalar dependencias** (preferentemente en un entorno virtual local `proyecto_final_criptografia/.venv` para no alterar dependencias globales del sistema):
    ```bash
-   cd "/home/daniel/Escritorio/Tesis Codigo/Tesis-Maestria/proyecto_final_criptografia"
+   cd "/home/daniel/Escritorio/Tesis Codigo/codigo/proyecto_final_criptografia"
    python3 -m venv .venv
    source .venv/bin/activate
    pip install -r requirements.txt
